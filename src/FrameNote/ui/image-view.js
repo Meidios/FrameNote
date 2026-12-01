@@ -25,6 +25,7 @@ const imageView=(()=>{
    paint(Math.round(width),Math.round(height));
   }
   img.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
+  if(!img.hidden)$('resetViewport').hidden=Math.abs(scale-1)<1e-9&&Math.abs(x)<.01&&Math.abs(y)<.01;
   stage.classList.toggle('pannable',scale>1);
  }
  function reset(){stopDrag();scale=1;x=y=0;draw()}

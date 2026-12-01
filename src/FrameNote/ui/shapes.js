@@ -152,7 +152,14 @@ function drawShape(group,n,w,h,measurement){
    shape=svg('path',{...base,d:`M${x1} ${y1}Q${cx} ${cy} ${x2} ${y2}`});group.append(shape);
    if(cx===x2&&cy===y2){cx=x1;cy=y1}
   }else shape=line(x1,y1,x2,y2);
-  if(s.kind==='arrow'){const a=Math.atan2(y2-cy,x2-cx)*180/Math.PI;group.append(svg('path',{d:'M0 0 L-13 -6 L-13 6 Z',transform:`translate(${x2} ${y2}) rotate(${a})`,fill:c}))}
+  if(s.kind==='arrow'){
+   // Leave the final four pixels to the triangle so the round shaft cap cannot cross its sides.
+   const id='shaft-'+n.id,clip=svg('clipPath',{id});
+   clip.append(svg('path',{'clip-rule':'evenodd',d:`M-5 -5H${w+5}V${h+5}H-5Z M${x2-4} ${y2}a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z`}));
+   shape.setAttribute('clip-path',`url(#${id})`);group.append(clip);
+   const a=Math.atan2(y2-cy,x2-cx)*180/Math.PI;
+   group.append(svg('path',{d:'M0 0 L-19.5 -9 L-19.5 9 Z',transform:`translate(${x2} ${y2}) rotate(${a})`,fill:c}));
+  }
   if(s.kind==='ruler'){
    const a=Math.atan2(y2-y1,x2-x1),dx=Math.sin(a)*7,dy=-Math.cos(a)*7;
    line(x1-dx,y1-dy,x1+dx,y1+dy);line(x2-dx,y2-dy,x2+dx,y2+dy);
@@ -181,11 +188,12 @@ function drawShape(group,n,w,h,measurement){
   shape=svg('rect',{...r,...base,fill:s.kind==='text'?'#17191ddd':'none'});group.append(shape);
   if(s.kind==='text'){
    const clipId='text-'+n.id,clip=svg('clipPath',{id:clipId});clip.append(svg('rect',r));group.append(clip);
-   const text=svg('text',{x:r.x+7,y:r.y+20,fill:c,'font-size':16,'clip-path':`url(#${clipId})`});
-   const capacity=Math.max(1,Math.floor((r.width-14)/16));let row=0;
-   for(const paragraph of (n.text||tr('在下方填写批注文字')).split('\n')){
+   const size=s.fontSize??16,baseline=r.y+4+size;
+   const text=svg('text',{x:r.x+7,y:baseline,fill:c,'font-size':size,'clip-path':`url(#${clipId})`});
+   const capacity=Math.max(1,Math.floor((r.width-14)/size));let row=0;
+   for(const paragraph of (n.text||(measurement?'':tr('双击输入文字'))).split('\n')){
     const chars=Array.from(paragraph);if(!chars.length)row++;
-    for(let i=0;i<chars.length;i+=capacity){const span=svg('tspan',{x:r.x+7,y:r.y+20+row++*22});span.textContent=chars.slice(i,i+capacity).join('');text.append(span)}
+    for(let i=0;i<chars.length;i+=capacity){const span=svg('tspan',{x:r.x+7,y:baseline+row++*size*1.375});span.textContent=chars.slice(i,i+capacity).join('');text.append(span)}
    }
    group.append(text);
   }

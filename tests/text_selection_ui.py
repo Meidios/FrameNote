@@ -53,6 +53,7 @@ with sync_playwright() as pw:
         for selector in ("#overlay", "#list .noteBody", "#ticks", "#rate", "#playbackVolume", "#point", "#cursor"):
             assert page.locator(selector).evaluate("el=>getComputedStyle(el).userSelect") == "none", selector
 
+        page.locator("#list .stamp").click()
         body = page.locator("#body")
         box = body.bounding_box()
         y = box["y"] + 15

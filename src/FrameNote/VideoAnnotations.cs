@@ -70,6 +70,10 @@ internal sealed class VideoAnnotations
                     void Label(string value,Point at){var text=Text(value,14*unit,brush,width);var geometry=text.BuildGeometry(at);dc.DrawGeometry(null,new Pen(Brushes.Black,3*unit),geometry);dc.DrawGeometry(brush,null,geometry);}
                     if(s.Kind is "arrow" or "line" or "ruler" or "angle"){
                         var tangentStart=a;
+                        if(s.Kind=="arrow"){
+                            var bounds=new RectangleGeometry(new Rect(-5*unit,-5*unit,width+10*unit,height+10*unit));
+                            dc.PushClip(new CombinedGeometry(GeometryCombineMode.Exclude,bounds,new EllipseGeometry(b,4*unit,4*unit)));
+                        }
                         if(s.Points is {Count:>=2} knots){
                             var points=knots.Select(p=>new Point(p.X*width,p.Y*height)).ToArray();
                             double factor=(s.Smoothness??1)/6;
@@ -93,9 +97,13 @@ internal sealed class VideoAnnotations
                         }else Line(a,b);
                         double angle=Math.Atan2(b.Y-tangentStart.Y,b.X-tangentStart.X);
                         if(s.Kind=="arrow"){
+                            dc.Pop();
                             var geo=new StreamGeometry();using(var g=geo.Open()){
-                                g.BeginFigure(b,true,true);g.LineTo(new Point(b.X-unit*(13*Math.Cos(angle)-6*Math.Sin(angle)),b.Y-unit*(13*Math.Sin(angle)+6*Math.Cos(angle))),true,false);
-                                g.LineTo(new Point(b.X-unit*(13*Math.Cos(angle)+6*Math.Sin(angle)),b.Y-unit*(13*Math.Sin(angle)-6*Math.Cos(angle))),true,false);
+                                var back=new Vector(Math.Cos(angle),Math.Sin(angle));
+                                var side=new Vector(-back.Y,back.X);
+                                var center=b-back*(19.5*unit);
+                                g.BeginFigure(b,true,true);g.LineTo(center-side*(9*unit),true,false);
+                                g.LineTo(center+side*(9*unit),true,false);
                             }dc.DrawGeometry(brush,null,geo);
                         }
                         if(s.Kind=="ruler"){
@@ -134,10 +142,11 @@ internal sealed class VideoAnnotations
                     }else{
                         dc.DrawRectangle(s.Kind=="text"?new SolidColorBrush(Color.FromArgb(221,23,25,29)):null,pen,rect);
                         if(s.Kind=="text" && rect.Width>1 && rect.Height>1){
-                            dc.PushClip(new RectangleGeometry(rect));int capacity=Math.Max(1,(int)Math.Floor((rect.Width-14*unit)/(16*unit))),row=0;
+                            int size=s.FontSize??16;
+                            dc.PushClip(new RectangleGeometry(rect));int capacity=Math.Max(1,(int)Math.Floor((rect.Width-14*unit)/(size*unit))),row=0;
                             foreach(string paragraph in n.Text.Split('\n')){
                                 var chars=paragraph.EnumerateRunes().Select(r=>r.ToString()).ToArray();if(chars.Length==0)row++;
-                                for(int i=0;i<chars.Length;i+=capacity)dc.DrawText(Text(string.Concat(chars.Skip(i).Take(capacity)),16*unit,brush,width),new Point(rect.X+7*unit,rect.Y+(4+22*row++)*unit));
+                                for(int i=0;i<chars.Length;i+=capacity)dc.DrawText(Text(string.Concat(chars.Skip(i).Take(capacity)),size*unit,brush,width),new Point(rect.X+7*unit,rect.Y+(4+size*1.375*row++)*unit));
                             }
                             dc.Pop();
                         }

@@ -39,7 +39,7 @@ with sync_playwright() as pw:
 
             mode = dlg.child_window(auto_id="FindByKey")
             mode.toggle()
-            for key, action in [("{F7}", "splitClip"), ("^d", "duplicateNote"), ("{ESC}", "cancel"),
+            for key, action in [("{F7}", "splitClip"), ("{F4}", "recordMark"), ("^d", "duplicateNote"), ("{ESC}", "cancel"),
                                 ("{ENTER}", "fullPreview"), ("%^{F21}", "record")]:
                 keyboard.send_keys(key, vk_packet=False)
                 dlg.child_window(auto_id=action).wait("visible")

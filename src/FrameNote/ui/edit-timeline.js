@@ -1,5 +1,4 @@
 'use strict';
-let clipSelection=[];
 const singleClip=()=>clipSelection.length===1?clipSelection[0]:null;
 function editState(){return structuredClone({notes:doc.notes,timeline:doc.timeline??null,rulerScales:doc.rulerScales??null,durationUs:doc.durationUs,version:doc.version,selected,clipSelection})}
 function applyEditState({clipSelection:selection,...state}){

@@ -110,7 +110,7 @@ with sync_playwright() as pw:
         gesture(p,"left","Control")
         gesture(p,"right","Control")
         gesture(p,"middle","Control",drag=False)
-        assert p.locator("#body").evaluate("el=>el===document.activeElement")
+        assert p.locator("#canvasText").evaluate("el=>el===document.activeElement")
         p.keyboard.type("Frame comment")
         p.keyboard.press("Control+Enter")
         ns=notes(p)

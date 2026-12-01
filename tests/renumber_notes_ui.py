@@ -45,7 +45,7 @@ with sync_playwright() as pw:
     try:
         button = page.get_by_role("button", name="重新编号", exact=True)
         assert button.is_enabled()
-        toggle = page.get_by_role("button", name="画面编号", exact=True)
+        toggle = page.get_by_role("button", name="显示编号", exact=True)
         assert toggle.get_attribute("aria-pressed")=="true"
         left,right=toggle.bounding_box(),button.bounding_box()
         assert left["x"]+left["width"]<=right["x"] and abs(left["y"]-right["y"])<1
@@ -118,7 +118,7 @@ with sync_playwright() as pw:
     proc, page = launch(pw, picture, "typeof imageDoc==='function' && imageDoc()")
     try:
         button = page.get_by_role("button", name="重新编号", exact=True)
-        toggle=page.get_by_role("button",name="画面编号",exact=True)
+        toggle=page.get_by_role("button",name="显示编号",exact=True)
         wait(page,"$('toggleCanvasNumbers').ariaPressed==='false'")
         window=desk(proc)
         window.child_window(title="帮助",control_type="MenuItem",depth=3).expand()

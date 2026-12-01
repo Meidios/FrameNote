@@ -21,7 +21,7 @@ public sealed partial class Desk
             var latest=shortcutStore.Read();
             if(showCanvasNumbers!=latest.ShowCanvasNumbers||defaultOpacity!=latest.DefaultOpacity||!annotationToolbar.SequenceEqual(latest.Toolbar)||defaultRulerUnit!=latest.RulerUnit||defaultLensZoom!=latest.LensZoom||!presetColors.SequenceEqual(latest.PresetColors)||
                 !shortcuts.All(p=>latest.Bindings[p.Key].SequenceEqual(p.Value)))ApplyPreferences(latest);
-            else if(recordHotkeys.Count!=shortcuts["record"].Length)UpdateRecordHotkey(shortcuts["record"]);
+            else if(shortcuts["record"].Any(key=>!recordHotkeys.ContainsValue(key)))UpdateRecordHotkey(shortcuts["record"]);
         };
     }
     object ShortcutPayload()=>Shortcuts.Actions.ToDictionary(a=>a.Id,a=>new{

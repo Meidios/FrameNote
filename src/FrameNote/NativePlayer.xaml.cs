@@ -59,9 +59,15 @@ public partial class NativePlayer : UserControl, IDisposable
         BindToolbarHints(Previous,Toggle,Next,CopyFrame,SaveFrame,Full,PlaylistButton);
         BindVolumePopup();
         Window? host=null;
-        void HideHint(object? sender,EventArgs e){hintDelay.Stop();ButtonHint.IsOpen=false;CloseVolumePopup();heldSpeedKeys.Clear();}
-        Loaded+=(_,_)=>{host=Window.GetWindow(this);if(host!=null)host.Deactivated+=HideHint;};
-        Unloaded+=(_,_)=>{if(host!=null)host.Deactivated-=HideHint;HideHint(null,EventArgs.Empty);};
+        void HideHint(object? sender,EventArgs e){hintDelay.Stop();ButtonHint.IsOpen=false;ResetViewPopup.IsOpen=false;CloseVolumePopup();heldSpeedKeys.Clear();}
+        Loaded+=(_,_)=>{
+            host=Window.GetWindow(this);
+            if(host!=null){host.Deactivated+=HideHint;host.Activated+=UpdateResetView;host.LocationChanged+=UpdateResetView;}
+        };
+        Unloaded+=(_,_)=>{
+            if(host!=null){host.Deactivated-=HideHint;host.Activated-=UpdateResetView;host.LocationChanged-=UpdateResetView;}
+            HideHint(null,EventArgs.Empty);
+        };
         engine=warming?.GetAwaiter().GetResult()??CreateEngine();
         player=new MediaPlayer(engine){EnableMouseInput=false,EnableKeyInput=false};
         player.EncounteredError+=(_,_)=>Serilog.Log.Error("VLC playback failed");
@@ -82,7 +88,9 @@ public partial class NativePlayer : UserControl, IDisposable
         SaveFrame.Click+=async (_,_)=>await Snapshot(true);
         VolumeSlider.ValueChanged+=(_,_)=>RequestVolume((int)VolumeSlider.Value);
         PreviewMouseWheel+=ZoomVideo;
-        VideoArea.SizeChanged+=(_,_)=>PositionStill();
+        VideoArea.SizeChanged+=(_,_)=>{PositionStill();UpdateResetView();};
+        VideoArea.IsVisibleChanged+=(_,_)=>UpdateResetView();
+        ResetView.Click+=(_,_)=>{SetVideoViewport(new Rect(0,0,1,1));Focus();};
         Mute.Click+=(_,_)=>RequestVolume(volume==0?audibleVolume:0);
         Full.Click+=(_,_)=>FullscreenRequested?.Invoke(!fullscreen);
         LostKeyboardFocus+=(_,_)=>heldSpeedKeys.Clear();
@@ -148,7 +156,19 @@ public partial class NativePlayer : UserControl, IDisposable
         SetVideoViewport(new Rect(Anchor(p.X/VideoArea.ActualWidth,videoViewport.X),Anchor(p.Y/VideoArea.ActualHeight,videoViewport.Y),next,next));
     }
     void SetVideoViewport(Rect bounds){
-        videoViewport=bounds;Surface.SetViewport(bounds);PositionStill();
+        videoViewport=Math.Abs(bounds.Width-1)<1e-9?new Rect(0,0,1,1):bounds;
+        Surface.SetViewport(videoViewport);PositionStill();UpdateResetView();
+    }
+    void UpdateResetView(object? sender=null,EventArgs? e=null){
+        if(videoViewport.Width==1 || !VideoArea.IsVisible || Window.GetWindow(this)?.IsActive!=true ||
+            PresentationSource.FromVisual(VideoArea)?.CompositionTarget is not {} target){
+            ResetViewPopup.IsOpen=false;return;
+        }
+        var corner=VideoArea.PointToScreen(new Point((VideoArea.ActualWidth-ResetView.Width)/2,
+            VideoArea.ActualHeight-ResetView.Height-12));
+        var location=target.TransformFromDevice.Transform(corner);
+        ResetViewPopup.HorizontalOffset=location.X;ResetViewPopup.VerticalOffset=location.Y;
+        ResetViewPopup.IsOpen=true;
     }
     void PositionStill(){
         StillViewport.RenderTransform=new System.Windows.Media.MatrixTransform(videoViewport.Width,0,0,videoViewport.Height,

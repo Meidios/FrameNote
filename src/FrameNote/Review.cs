@@ -15,7 +15,8 @@ public record Drawing(string Kind, double X, double Y, double ToX, double ToY, d
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] double? Zoom=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] List<StrokePoint>? Points=null,
     [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? BrushSize=null,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] double? Smoothness=null){
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] double? Smoothness=null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? FontSize=null){
     internal const double DefaultZoom=3,MaxZoom=16;
     internal static bool ValidZoom(double value)=>value is >=1 and <=MaxZoom && value*2==Math.Truncate(value*2);
     internal double LensScale=>Preview==null?Zoom??2:Math.Min(Zoom??2,1/Math.Max(Math.Abs(ToX-X),Math.Abs(ToY-Y)));
@@ -96,6 +97,7 @@ public record Review(int Version, Guid Id, string FileName, long DurationUs, Lis
             if (n.Shape is Drawing d && (!(d.Kind is "arrow" or "box" or "line" or "angle" or "ruler" or "magnifier" or "text" or "brush") ||
                 new[]{d.X,d.Y,d.ToX,d.ToY}.Any(x => !double.IsFinite(x) || x < 0 || x > 1) ||
                 (d.Zoom is {} zoom && (d.Kind!="magnifier" || !Drawing.ValidZoom(zoom))) ||
+                (d.FontSize is {} size && (d.Kind!="text" || size is <8 or >144)) ||
                 (d.Kind=="brush" ? d.BrushSize is not (>=1 and <=64) || d.Points is not {Count:>=1} : d.BrushSize!=null) ||
                 (d.Points is {} points && (points.Count>8192 || points.Any(p=>p==null || !double.IsFinite(p.X+p.Y) || p.X is <0 or >1 || p.Y is <0 or >1) ||
                     d.Kind!="brush" && (d.Kind is not ("arrow" or "line") || points.Count<2 || d.ThirdX!=null ||

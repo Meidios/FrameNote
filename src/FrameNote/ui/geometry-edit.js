@@ -85,6 +85,15 @@ function endGeometryDrag(commitChange){
  if(!drag)return;
  geometryDrag=null;
  if(overlay.hasPointerCapture(drag.pointer))overlay.releasePointerCapture(drag.pointer);
+ if(drag.badge){
+  drag.badge.setAttribute('transform',drag.transform);
+  if(commitChange && drag.moved){
+   if(editing?.id!==drag.note.id){finishEdit();begin(drag.note,false)}
+   editing.shape=textBoxAt(drag.drop);
+   persistEdit();editCanvasText();
+  }else if(commitChange && editing?.id!==drag.note.id)select(drag.note.id,{seek:false});
+  return;
+ }
  if(!commitChange){
   for(const key of Object.keys(drag.target))if(!(key in drag.start))delete drag.target[key];
   Object.assign(drag.target,drag.start);
@@ -108,10 +117,16 @@ function pictureAtPointer(e,el,n){
 document.addEventListener('DOMContentLoaded',()=>{
  overlay.addEventListener('pointerdown',e=>{
   if(!e.isPrimary||e.button!==0||tool||geometryDrag||busy||imagePending||window.voiceActive?.()||!(ready||imageDoc()))return;
-  const el=e.target.closest('[data-shape],[data-picture]');
+  const el=e.target.closest('[data-shape],[data-picture],[data-point-label]');
   if(!el)return;
   const note=doc.notes.find(n=>n.id===el.closest('[data-note]')?.dataset.note);
   if(!note)return;
+  if(el.hasAttribute('data-point-label')){
+   resetPreview();transport.pause();
+   geometryDrag={pointer:e.pointerId,at:[e.clientX,e.clientY],bounds:overlay.getBoundingClientRect(),
+    badge:el,note,transform:el.getAttribute('transform'),moved:false};
+   overlay.setPointerCapture(e.pointerId);e.preventDefault();e.stopImmediatePropagation();return;
+  }
   const i=pictureAtPointer(e,el,note),picture=i>=0;
   const point=el.dataset.point?.split(','),corner=el.dataset.corner?.split(',').map(Number);
   resetPreview();
@@ -130,7 +145,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   const dx=(e.clientX-at[0])/bounds.width,dy=(e.clientY-at[1])/bounds.height;
   if(!geometryDrag.moved && Math.hypot(dx*bounds.width,dy*bounds.height)<2)return;
   geometryDrag.moved=true;
-  if(picture)dragPicture(target,start,corner,dx,dy,bounds);
+  if(geometryDrag.badge){
+   geometryDrag.drop=pos(e);
+   geometryDrag.badge.setAttribute('transform',geometryDrag.transform+` translate(${dx*overlay.clientWidth} ${dy*overlay.clientHeight})`);
+  }else if(picture)dragPicture(target,start,corner,dx,dy,bounds);
   else if(preview)moveLensPreview(target,start,dx,dy);
   else dragShape(target,start,point,dx,dy);
  }
@@ -149,7 +167,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(tool||busy||editing?.shape?.kind!=='text')return;
   const shape=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-shape]');
   if(shape?.closest('[data-note]')?.dataset.note===editing.id){
-   $('body').focus({preventScroll:true});$('body').select();e.preventDefault();
+   editCanvasText();e.preventDefault();
   }
  });
  document.addEventListener('keydown',e=>{

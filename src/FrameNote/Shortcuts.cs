@@ -79,7 +79,8 @@ internal sealed class Shortcuts(string root)
         new("quickText",L.Text("输入文字批注"),Canvas,new(2,4),InputKind.Click),
         new("cycleColor",L.Text("切换批注预设颜色"),Canvas,new(1,Shortcut.Wheel),InputKind.Wheel),
         new("opacity",L.Text("调整批注不透明度"),Canvas,new(4,Shortcut.Wheel),InputKind.Wheel),
-        new("record",L.Text("开始 / 停止录屏（全局）"),L.Text("录屏"),new(3,0x78))
+        new("record",L.Text("开始 / 停止录屏（全局）"),L.Text("录屏"),new(3,0x78)),
+        new("recordMark",L.Text("录制中添加标记"),L.Text("录屏"),new(0,0x73))
     ];
     internal static ShortcutMap Defaults()=>Actions.ToDictionary(a=>a.Id,a=>a.Defaults);
     internal static string? Problem(ShortcutAction a,Shortcut value){

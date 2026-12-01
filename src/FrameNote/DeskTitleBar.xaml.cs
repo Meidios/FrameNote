@@ -93,26 +93,51 @@ internal partial class DeskTitleBar : Grid
 
     void AlignSettingsButton()
     {
-        if (!IsVisible || ActualWidth <= 0 || window.WindowState == WindowState.Minimized) return;
+        if (!IsVisible || ActualWidth <= 0 || ActualHeight < 16 || window.WindowState == WindowState.Minimized) return;
         var info = new TitleBarInfo { Size = Marshal.SizeOf<TitleBarInfo>(), States = new uint[6], Rects = new NativeRect[6] };
-        SendMessage(new WindowInteropHelper(window).Handle, 0x033F /* WM_GETTITLEBARINFOEX */, IntPtr.Zero, ref info);
-        var minimize = info.Rects[2];
-        if (minimize.Right <= minimize.Left || minimize.Bottom <= minimize.Top) return;
-
-        var start = PointFromScreen(new Point(minimize.Left, minimize.Top));
-        var end = PointFromScreen(new Point(minimize.Right, minimize.Bottom));
-        CaptionButtons.Width = new GridLength(Math.Max(0, ActualWidth - start.X));
-        SettingsGear.Width = end.X - start.X;
-        SettingsGear.Height = end.Y - start.Y;
-        SettingsGear.Margin = new Thickness(0, start.Y, 0, 0);
+        var hwnd = new WindowInteropHelper(window).Handle;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double reserved = 138, width = 46, height = 30, offset = 0;
+        Point start = default;
+        double buttonWidth = 0, buttonHeight = 0;
+        if (window.WindowState == WindowState.Maximized && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) {
+            // Use the compositor's window-relative caption bounds. The legacy
+            // accessibility rectangles can sit outside the maximized Win10 client.
+            if (DwmGetWindowAttribute(hwnd, 5 /* DWMWA_CAPTION_BUTTON_BOUNDS */, out var buttons, Marshal.SizeOf<NativeRect>()) == 0 &&
+                GetWindowRect(hwnd, out var frame)) {
+                start = PointFromScreen(new Point(frame.Left + buttons.Left, frame.Top + buttons.Top));
+                buttonWidth = (buttons.Right - buttons.Left) / (3 * dpi.DpiScaleX);
+                buttonHeight = (buttons.Bottom - buttons.Top) / dpi.DpiScaleY;
+            }
+        } else {
+            SendMessage(hwnd, 0x033F /* WM_GETTITLEBARINFOEX */, IntPtr.Zero, ref info);
+            var minimize = info.Rects[2];
+            start = PointFromScreen(new Point(minimize.Left, minimize.Top));
+            buttonWidth = (minimize.Right - minimize.Left) / dpi.DpiScaleX;
+            buttonHeight = (minimize.Bottom - minimize.Top) / dpi.DpiScaleY;
+        }
+        if (buttonWidth >= 20 && buttonWidth <= 80 && buttonHeight >= 16 &&
+            ActualWidth - start.X >= 2 * buttonWidth && ActualWidth - start.X <= 4 * buttonWidth) {
+            reserved = ActualWidth - start.X;
+            width = buttonWidth;
+            offset = Math.Clamp(start.Y, 0, ActualHeight - 16);
+            height = Math.Min(buttonHeight, ActualHeight - offset);
+        }
+        CaptionButtons.Width = new GridLength(reserved);
+        SettingsGear.Width = width;
+        SettingsGear.Height = height;
+        SettingsGear.Margin = new Thickness(0, offset, 0, 0);
         // Native glyphs are centered above the last physical row of the caption button.
-        var scaleY = VisualTreeHelper.GetDpi(this).DpiScaleY;
-        var top = Math.Floor((minimize.Bottom - minimize.Top - 1 - GearIcon.Height * scaleY) / 2);
-        SettingsGear.Padding = new Thickness(SettingsGear.Padding.Left, Math.Max(0, top / scaleY), 0, 0);
+        var top = Math.Floor(((height - GearIcon.Height) * dpi.DpiScaleY - 1) / 2);
+        SettingsGear.Padding = new Thickness(SettingsGear.Padding.Left, Math.Max(0, top / dpi.DpiScaleY), 0, 0);
     }
 
     [StructLayout(LayoutKind.Sequential)]
     struct NativeRect { public int Left, Top, Right, Bottom; }
+    [DllImport("dwmapi.dll")]
+    static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out NativeRect rect, int size);
+    [DllImport("user32.dll")]
+    static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
     [StructLayout(LayoutKind.Sequential)]
     struct TitleBarInfo {
         public int Size;

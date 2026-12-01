@@ -40,6 +40,29 @@ with sync_playwright() as pw:
             if tool=='line':p.locator('#body').fill('Same-frame Mark')
         assert [n['shape']['kind'] for n in notes(p)] == ['line', 'box', 'arrow']
         assert p.locator('#ink .inkBadge').count() == 3
+        arrow_head = p.locator('#ink [data-shape] path[transform]')
+        assert arrow_head.evaluate("el=>[el.getBBox().width,el.getBBox().height]")==[19.5,18]
+        # Compare the magnified endpoint against the triangle alone, including antialiasing.
+        p.evaluate("""async()=>{
+          const w=120,h=100,scale=8,x=90,y=35;
+          async function pixels(layer){
+            const img=new Image();
+            img.src='data:image/svg+xml,'+encodeURIComponent(new XMLSerializer().serializeToString(layer));
+            await img.decode();
+            const canvas=document.createElement('canvas');canvas.width=w*scale;canvas.height=h*scale;
+            const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+            return ctx.getImageData(x*scale-16,y*scale-16,32,32).data;
+          }
+          for(const extra of [{},{thirdX:.52,thirdY:.22},{points:[{x:.1,y:.8},{x:.52,y:.66},{x:.75,y:.35}]}]){
+            const layer=svg('svg',{width:w*scale,height:h*scale,viewBox:'0 0 '+w+' '+h});
+            drawShape(layer,{id:'tip',color:'#18bf37',shape:{kind:'arrow',x:.1,y:.8,toX:.75,toY:.35,...extra}},w,h);
+            layer.querySelector('.inkHit').remove();
+            const withShaft=await pixels(layer);
+            layer.querySelector('.inkShape').remove();
+            const head=await pixels(layer);
+            if(!head.some(a=>a)||!withShaft.every((v,i)=>v===head[i]))throw Error('Shaft visible at the arrow tip');
+          }
+        }""")
         p.keyboard.press('Control+z')
         assert [n['shape']['kind'] for n in notes(p)] == ['line', 'box']
         p.keyboard.press('Control+Shift+z')
@@ -85,6 +108,12 @@ footer = cropped_frames(f'iw:{footer_height}:0:720', 'gray', 1280 * footer_heigh
 for i, pixels in enumerate(footer):
     assert (max(pixels) > 180) == (30 <= i < 60 or 90 <= i < 106 or 142 <= i), ('footer', i)
 # The source is monochrome. Sample the colored stroke of each drawing on every frame.
+arrow=expected[2]['shape']
+tip_x,tip_y=round(1280*arrow['toX']),round(720*arrow['toY'])
+# Sixteen pixels behind the tip, the wider head covers both sides beyond the shaft.
+for dy in (-5,5):
+    pixel=list(cropped_frames(f'2:2:{tip_x-17}:{tip_y+dy}', 'rgb24', 12))[40][:3]
+    assert max(pixel)-min(pixel)>30,(dy,pixel)
 for y in (.2, .5, .8):
     region = cropped_frames(f'24:16:600:{int(720*y)-8}', 'rgb24', 24 * 16 * 3)
     for i, pixels in enumerate(region):

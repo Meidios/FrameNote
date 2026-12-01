@@ -45,6 +45,8 @@ with sync_playwright() as pw:
     proc,page=launch(pw,folder/"图1.png","document.querySelector('#openedImage')?.naturalWidth===640")
     try:
         r=rect(page);x=round(r["x"]+.65*r["width"]);y=round(r["y"]+.45*r["height"])
+        reset=page.get_by_role("button",name="还原屏幕")
+        assert reset.is_hidden()
         assert page.locator("header").is_hidden() and page.locator("main").bounding_box()["y"]==0
         check_arrow(page,"#prevImage",-1);check_arrow(page,"#nextImage",1)
         around=point(r,x,y);stage=page.locator("#stage").bounding_box();dpr=page.evaluate("devicePixelRatio")
@@ -60,6 +62,16 @@ with sync_playwright() as pw:
         wait(page,"w=>$('openedImage').getBoundingClientRect().width<w*.8",big["width"])
         assert max(abs(a-b) for a,b in zip(point(moved,x,y),point(rect(page),x,y)))<.0001
         assert stage==page.locator("#stage").bounding_box() and page.evaluate("devicePixelRatio")==dpr
+        reset.click()
+        assert reset.is_hidden() and rect(page)==r
+        page.mouse.move(x,y)
+        page.keyboard.down("Control")
+        try:page.mouse.wheel(0,480)
+        finally:page.keyboard.up("Control")
+        reset.wait_for()
+        assert close(rect(page)["width"],r["width"]/2)
+        reset.click()
+        assert reset.is_hidden() and rect(page)==r
         for control,name in [("#nextImage","图2.tif"),("ArrowRight","图10.GIF"),("#nextImage","已是最后一张"),("#prevImage","图2.tif"),("ArrowLeft","图1.png"),("#prevImage","已是第一张")]:
             if control.startswith("#"):page.locator(control).click()
             else:page.keyboard.press(control)

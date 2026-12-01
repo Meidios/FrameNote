@@ -131,9 +131,10 @@ def exercise(p):
             assert read() == p.evaluate("editing.shape") == actual
         if kind == "text":
             p.mouse.dblclick(*screen((actual["x"]+actual["toX"])/2, (actual["y"]+actual["toY"])/2))
-            assert p.locator("#body").evaluate("el=>document.activeElement===el")
+            assert p.locator("#canvasText").evaluate("el=>document.activeElement===el && el.value==='文字框'")
             p.keyboard.insert_text("修订文字")
-            assert p.locator("#ink").text_content().find("修订文字") >= 0
+            assert p.locator("#body").input_value() == "修订文字"
+            assert p.evaluate("doc.notes[5].text") == "修订文字"
         p.keyboard.press("Escape")
 
     pic = p.locator("#ink image.picture").first
@@ -175,6 +176,30 @@ def exercise(p):
     p.keyboard.press("Control+z")
     assert p.evaluate("doc.notes")==old
 
+    p.locator("#stage").press("m")
+    original = p.evaluate("doc.notes.at(-1)")
+    label = p.locator(".inkBadge[data-point-label]")
+    x,y = center(label)
+    overlay = p.locator("#overlay").bounding_box()
+    drop = (overlay["x"]+.35*overlay["width"], overlay["y"]+.35*overlay["height"])
+    p.mouse.move(x,y);p.mouse.down();p.mouse.move(*drop,steps=4)
+    p.keyboard.press("Escape");p.mouse.up()
+    assert p.evaluate("doc.notes.at(-1)")==original
+    drag(p, *center(label), drop[0]-x, drop[1]-y)
+    field = p.locator("#canvasText")
+    assert field.evaluate("el=>el===document.activeElement")
+    p.keyboard.insert_text("拖动后的文字")
+    p.keyboard.press("Control+Enter")
+    assert field.is_hidden()
+    result = p.evaluate("doc.notes.at(-1)")
+    assert result["shape"]["kind"]=="text" and result["text"]=="拖动后的文字"
+    assert {k:v for k,v in result.items() if k not in ("shape","text")} == {k:v for k,v in original.items() if k not in ("shape","text")}
+    near(result["shape"]["x"],.35);near(result["shape"]["y"],.35)
+    p.keyboard.press("Control+z");p.keyboard.press("Control+z")
+    assert p.evaluate("doc.notes.at(-1)")==original
+    p.keyboard.press("Control+Shift+z");p.keyboard.press("Control+Shift+z")
+    assert p.evaluate("doc.notes.at(-1)")==result
+
 with sync_playwright() as pw:
     for image in (False, True):
         package = make_package(image)
@@ -210,7 +235,14 @@ with sync_playwright() as pw:
         proc,p = launch(pw, dest, ready)
         try:
             assert p.evaluate("doc.notes")==expected
-            assert p.title()=="FrameNote" and p.locator("#list .note").count()==8
+            assert p.title()=="FrameNote" and p.locator("#list .note").count()==9
+            if not image:
+                p.evaluate("seekUs(doc.notes.at(-1).startUs)")
+                wait(p,"v.paused && !v.seeking")
+            box=p.locator(f'#ink [data-note="{expected[-1]["id"]}"] rect.inkHit')
+            assert p.evaluate("!editing")
+            p.mouse.dblclick(*center(box))
+            assert p.locator("#canvasText").evaluate("el=>el===document.activeElement && el.value==='拖动后的文字'")
         finally:
             stop(proc)
 print("PASS: all eight geometry types, every handle, bounds, cancel, undo/redo, zoomed image, edited text and package reopen.",work)

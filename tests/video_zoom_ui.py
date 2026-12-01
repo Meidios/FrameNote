@@ -1,10 +1,10 @@
 """Exercise cursor-anchored zoom against decoded pixels in the review UI and native Player."""
-import io, os, subprocess, time
+import ctypes, io, os, subprocess, time
 from PIL import Image, ImageChops, ImageGrab
 from playwright.sync_api import sync_playwright
 from pywinauto import Desktop, keyboard, mouse
-import win32gui
-from review_ui import app, launch, stop, switch_file, wait, work
+import win32gui, win32process
+from review_ui import app, launch, stop, wait, work
 
 profile=work/"profile";profile.mkdir()
 (profile/"updates.json").write_text('{"automatic":false}')
@@ -32,6 +32,26 @@ def eventually(read,accept):
         assert time.monotonic()<until,value
         time.sleep(.08)
 
+def choose_file(proc,path):
+    # Windows can host the common picker in a separate process owned by the player window.
+    def owned_dialog():
+        handles=[]
+        def inspect(hwnd,_):
+            owner=win32gui.GetWindow(hwnd,4)
+            if (owner and win32gui.IsWindowVisible(hwnd) and win32gui.GetClassName(hwnd) in ("#32770","Window Class")
+                    and win32process.GetWindowThreadProcessId(owner)[1]==proc.pid):
+                handles.append(hwnd)
+        win32gui.EnumWindows(inspect,None)
+        return next(iter(handles),None)
+    dialog=Desktop(backend="win32").window(handle=eventually(owned_dialog,bool))
+    dialog.set_focus()
+    filename=dialog.child_window(class_name="Edit",found_index=0)
+    if filename.exists(timeout=.2):
+        filename.set_edit_text(str(path));filename.type_keys("{ENTER}")
+    else:
+        dialog.type_keys("%n");dialog.type_keys("^a")
+        dialog.type_keys(str(path),with_spaces=True);dialog.type_keys("{ENTER}")
+
 with sync_playwright() as pw:
     proc,page=launch(pw,clip)
     try:
@@ -39,6 +59,8 @@ with sync_playwright() as pw:
         page.evaluate("document.fonts.ready")
         wait(page,"!busy && !document.querySelector('dialog[open]')")
         stage=page.locator("#stage")
+        reset=page.get_by_role("button",name="还原屏幕")
+        assert reset.is_hidden()
         snap=lambda: marker(Image.open(io.BytesIO(stage.screenshot(scale="css"))))
         before=eventually(snap,bool)
         base=page.locator("#overlay").bounding_box()
@@ -54,6 +76,15 @@ with sync_playwright() as pw:
         wheel(-480,False);eventually(snap,lambda r:match(r,before))
         wheel(-480);target=twice(before,x,y)
         eventually(snap,lambda r:match(r,target))
+        def check_reset_position():
+            view=stage.bounding_box();button=reset.bounding_box()
+            assert abs(button["x"]+button["width"]/2-view["x"]-view["width"]/2)<1
+            assert abs(view["y"]+view["height"]-button["y"]-button["height"]-12)<1
+        check_reset_position()
+        reset.click()
+        eventually(snap,lambda r:match(r,before))
+        assert reset.is_hidden() and page.locator("#overlay").bounding_box()==base
+        wheel(-480);eventually(snap,lambda r:match(r,target))
         zoomed=page.locator("#overlay").bounding_box()
         assert abs(zoomed["width"]/base["width"]-2)<.001
         assert clock==page.locator("#transport").bounding_box()
@@ -69,15 +100,12 @@ with sync_playwright() as pw:
         page.keyboard.press("Control+Enter")
         wheel(480)
         eventually(lambda:page.locator("#overlay").bounding_box(),lambda r:abs(r["width"]-base["width"])<.1)
+        assert reset.is_hidden()
         wheel(480)
         eventually(lambda:page.locator("#overlay").bounding_box(),lambda r:abs(r["width"]-base["width"]/2)<.1)
         page.locator("#saveFrame").click()
-        dialog=Desktop(backend="win32").window(process=proc.pid,class_name="#32770")
-        dialog.wait("ready",timeout=10)
         dest=work/"frame.png"
-        filename=dialog.child_window(class_name="Edit",found_index=0)
-        filename.wait("ready");filename.set_edit_text(str(dest));dialog.child_window(control_id=1).click()
-        if not dest.exists() and dialog.exists(timeout=.5) and dialog.is_visible():filename.type_keys("{ENTER}")
+        choose_file(proc,dest)
         def read_export():
             try:
                 with Image.open(dest) as frame:
@@ -87,16 +115,40 @@ with sync_playwright() as pw:
         with eventually(read_export, bool) as frame:
             assert frame.width==640 and frame.height>=360
             assert match(marker(frame.crop((0,0,640,360))),(174,98,210,124))
-        other=work/"next.mp4";other.write_bytes(clip.read_bytes());switch_file(proc,page,other)
-        assert abs(page.locator("#overlay").bounding_box()["width"]-base["width"])<.1
+        page.locator("#fullPreview").click()
+        wait(page,"isFullPreview()")
+        check_reset_position()
+        reset.click()
+        assert reset.is_hidden()
+        page.locator("#fullPreview").click()
+        wait(page,"!isFullPreview()")
+        wheel(480);reset.wait_for()
+        other=work/"next.mp4";other.write_bytes(clip.read_bytes())
+        page.evaluate("()=>{const el=document.createElement('input');el.type='file';el.id='dropSource';document.body.append(el)}")
+        cdp=page.context.new_cdp_session(page)
+        root=cdp.send("DOM.getDocument")["root"]["nodeId"]
+        node=cdp.send("DOM.querySelector",{"nodeId":root,"selector":"#dropSource"})["nodeId"]
+        cdp.send("DOM.setFileInputFiles",{"nodeId":node,"files":[str(other.resolve())]})
+        cdp.detach()
+        page.locator("#dropSource").evaluate("""el=>{
+          const dataTransfer=new DataTransfer();dataTransfer.items.add(el.files[0]);
+          document.querySelector('#stage').dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer}));el.remove();
+        }""")
+        wait(page,"name=>!busy && ready && doc.fileName===name",other.name)
+        assert reset.is_hidden() and abs(page.locator("#overlay").bounding_box()["width"]-base["width"])<.1
         print("PASS review zoom in/out, cursor anchor, annotations, original-frame export and file reset",flush=True)
     finally:stop(proc)
 
-proc=subprocess.Popen([str(app.with_name("FrameNote Player.exe")),str(clip)])
+proc=subprocess.Popen([str(app.with_name("FrameNote Player.exe")),str(clip),str(other)])
 try:
     native=Desktop(backend="win32").window(process=proc.pid,title_re="FrameNote Player - .*")
     native.wait("ready",timeout=15);native.set_focus()
     window=Desktop(backend="uia").window(handle=native.handle)
+    playlist=window.child_window(auto_id="PlaylistButton")
+    playlist.wait("ready",timeout=10)
+    eventually(playlist.get_toggle_state,bool)
+    playlist.toggle()
+    window.child_window(auto_id="Items").wait_not("visible",timeout=5)
     def surface():
         children=[]
         win32gui.EnumChildWindows(native.handle,lambda h,_:children.append(h),None)
@@ -114,20 +166,24 @@ try:
     scroll(4,False);assert match(screen(),before)
     scroll(4);target=twice(before,x,y)
     eventually(screen,lambda r:match(r,target))
+    # Click the on-video control through the native VLC surface at the actual display DPI.
+    dpi=ctypes.windll.user32.GetDpiForWindow(native.handle)/96
+    def click_reset():
+        mouse.click(coords=((area[0]+area[2])//2,area[3]-round(26*dpi)))
+        eventually(screen,lambda r:match(r,before))
+    click_reset()
+    scroll(4);eventually(screen,lambda r:match(r,target))
     window.child_window(auto_id="Next").invoke()
     window.child_window(auto_id="Still").wait("visible",timeout=10)
     eventually(screen,lambda r:match(r,target))
-    scroll(-4);eventually(screen,lambda r:match(r,before))
+    click_reset()
     scroll(-4);eventually(screen,lambda r:r and match(size(r),[n/2 for n in size(before)]))
     window.child_window(auto_id="Toggle").invoke()
     eventually(screen,lambda r:r and match(size(r),[n/2 for n in size(before)]))
-    window.child_window(auto_id="OpenButton").invoke()
-    dialog=Desktop(backend="win32").window(process=proc.pid,class_name="#32770")
-    dialog.wait("ready",timeout=10)
-    filename=dialog.child_window(class_name="Edit",found_index=0)
-    filename.wait("ready");filename.set_edit_text(str(other));dialog.child_window(control_id=1).click()
-    if dialog.exists(timeout=.5) and dialog.is_visible():filename.type_keys("{ENTER}")
+    if not playlist.get_toggle_state():playlist.toggle()
+    window.child_window(title=other.name,control_type="Text").click_input()
     eventually(native.window_text,lambda title:other.name in title)
+    if playlist.get_toggle_state():playlist.toggle()
     eventually(screen,lambda r:match(r,before))
     print("PASS native playback, stepped still, cursor anchor, zoom out, resume and file reset",flush=True)
 finally:

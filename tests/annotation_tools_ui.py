@@ -32,13 +32,19 @@ with sync_playwright() as pw:
                 for x,y in [(.2,.3),(.2,.6),(.5,.6)]:p.mouse.click(*point(x,y))
                 assert '90.0°' in p.locator('#ink').text_content()
                 assert notes(p)[-1]['text']=='角度 90.0°' and p.locator('#body').input_value()=='角度 90.0°'
+                p.locator('#angleDegrees').fill('72.5')
+                p.locator('#editorHeading').click()
+                assert notes(p)[-1]['text']=='角度 72.5°'
             else:
                 p.mouse.move(*point(.25,.25));p.mouse.down();p.mouse.move(*point(.6,.65));p.mouse.up()
             assert notes(p)[-1]['shape']['kind']==kind
             if kind=='ruler':
                 p.locator('#rulerLength').fill('1')
-                p.locator('#calibrateRuler').click()
-                assert '1 m' in p.locator('#ink').text_content()
+                p.locator('label[for="rulerLength"]').click()
+                p.locator('#rulerUnit').select_option('cm')
+                assert not p.evaluate("Object.keys(doc.rulerScales??{}).length")
+                p.locator('#editorHeading').click()
+                assert '1 cm' in p.locator('#ink').text_content()
             if kind=='magnifier':assert p.locator('#ink foreignObject canvas').count()==1
             p.locator('#point').click();p.locator('#body').fill(kind+' 验证')
         p.keyboard.press('Escape');at(p,0)

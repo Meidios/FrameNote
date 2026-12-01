@@ -4,6 +4,10 @@
 
 Versions are listed newest first. Earlier entries summarize the offline release history shipped with the app; they do not imply that each version had a public GitHub installer.
 
+## 0.9.7
+
+录制视频时可用自定义快捷键静默打点。批注列表支持多选和批量编辑，文字批注可直接输入、双击修改和调整字号。画面缩放后可一键还原，并修正箭头尖端及 Windows 10 最大化时的设置齿轮定位。[0.9.7 更新说明](docs/releases/v0.9.7.md)
+
 ## 0.9.6
 
 发送到 REAPER 时，剪辑后的视频、透明批注图和音频会放到同一轨道，总 Region 覆盖整次导入。Excel 根据区间内的批注音频选择 GIF 或 MP4。新增音频波形和拖入预览，加快大视频打开与媒体导出，并修复联动状态下删除音频批注误删视频的问题。[0.9.6 更新说明](docs/releases/v0.9.6.md)

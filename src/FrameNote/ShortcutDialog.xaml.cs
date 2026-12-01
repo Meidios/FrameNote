@@ -154,7 +154,7 @@ internal partial class ShortcutDialog : Window
             layout.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(.95,GridUnitType.Star)});
             var name=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
             name.Children.Add(new TextBlock{Text=a.Name,VerticalAlignment=VerticalAlignment.Center});
-            var icon=MakeIcon(a.Id=="zoomVideo"?"zoomTimeline":a.Id,15);icon.Margin=new Thickness(7,0,0,0);icon.Opacity=.78;name.Children.Add(icon);layout.Children.Add(name);
+            var icon=MakeIcon(a.Id switch{"zoomVideo"=>"zoomTimeline","recordMark"=>"point",_=>a.Id},15);icon.Margin=new Thickness(7,0,0,0);icon.Opacity=.78;name.Children.Add(icon);layout.Children.Add(name);
             var keys=edited[a.Id];
             var badge=new Grid{MinWidth=86,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,0,0)};
             var outline=new Rectangle{RadiusX=5,RadiusY=5,StrokeThickness=1,StrokeDashArray=[3,2]};

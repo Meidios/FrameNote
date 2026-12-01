@@ -164,14 +164,14 @@ public sealed partial class Desk : Window
         catch(Exception e){Log.Error(e,"Operation failed: {Operation}",operation);ReportError(e.Message);}
         finally {pending=false;currentWork=null;Send(new{type="busy",value=false});ShowPlaylist();done.SetResult();}
     }
-    async Task Open(string path,string? recordingTitle=null,VideoOpenMode mode=VideoOpenMode.Auto) {
+    async Task Open(string path,string? recordingTitle=null,VideoOpenMode mode=VideoOpenMode.Auto,List<long>? recordingMarks=null) {
         bool showLoad=Review.Formats.Contains(Path.GetExtension(path).ToLowerInvariant()) ||
             path.EndsWith(".framenote",StringComparison.OrdinalIgnoreCase);
         if(showLoad)ReportMediaLoad("正在打开视频…");
-        try{await OpenMedia(path,recordingTitle,mode);}
+        try{await OpenMedia(path,recordingTitle,mode,recordingMarks);}
         catch{if(showLoad)ReportMediaLoad(null);throw;}
     }
-    async Task OpenMedia(string path,string? recordingTitle,VideoOpenMode mode) {
+    async Task OpenMedia(string path,string? recordingTitle,VideoOpenMode mode,List<long>? recordingMarks) {
         path=Path.GetFullPath(path);var info=new FileInfo(path);
         Log.Information("Opening {Format} in {Mode} mode",info.Extension,mode);
         if(!info.Exists)throw new FileNotFoundException(L.Text("找不到文件。"),path);
@@ -209,6 +209,17 @@ public sealed partial class Desk : Window
         }
         if(compatibility && mode==VideoOpenMode.Review)
             (directFrames,nextPreview)=await PrepareDeskPreview(nextMedia,infoMedia);
+        if(recordingMarks is {Count:>0} && directFrames!=null){
+            var notes=new List<Note>(recordingMarks.Count);
+            foreach(long us in recordingMarks){
+                int frame=Array.BinarySearch(directFrames,us);
+                long at=directFrames[frame>=0?frame:Math.Max(0,~frame-1)];
+                int i=notes.Count;
+                notes.Add(new(Guid.NewGuid(),at,null,"",null,i+1,presetColors[i%presetColors.Length],Opacity:defaultOpacity));
+            }
+            next=next with{Notes=notes,LastNoteNumber=notes.Count};
+            next.Check();
+        }
         viewingImage=false;imageFile=null;var previous=activeRecording; doc=next; openedPackage=package; media=nextMedia; sessionKey=nextKey;
         lifetime.Token.ThrowIfCancellationRequested();
         activeRecording=recordingTitle!=null?path:null;

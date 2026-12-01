@@ -54,7 +54,7 @@ with sync_playwright() as pw:
         p.mouse.move(x,y);p.mouse.wheel(0,-960);wait(p,"$('stage').classList.contains('pannable')")
         p.mouse.down();p.mouse.move(x+45,y-70);p.mouse.up()
         before=p.locator("#openedImage").get_attribute("style")
-        p.get_by_role("button",name="画面编号",exact=True).click()
+        p.get_by_role("button",name="显示编号",exact=True).click()
         wait(p,"$('toggleCanvasNumbers').ariaPressed==='false'")
         assert p.locator("#overlay .inkBadge:visible").count()==0
         dest=work/"share.png";p.locator("#saveImage").click(no_wait_after=True)

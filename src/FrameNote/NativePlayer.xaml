@@ -74,6 +74,20 @@
    <Grid x:Name="StillViewport" IsHitTestVisible="False"><Image x:Name="Still" Stretch="Uniform" Visibility="Collapsed"/></Grid>
   </Grid>
  </DockPanel>
+ <!-- VLC uses a child HWND, so the on-video control needs its own transparent popup. -->
+ <Popup x:Name="ResetViewPopup" Placement="AbsolutePoint" PlacementTarget="{Binding ElementName=VideoArea}" AllowsTransparency="True" Focusable="False">
+  <Button x:Name="ResetView" Width="84" Height="28" Margin="0" Padding="0" FontSize="12" Content="{i18n:Tr '还原屏幕'}" Foreground="#E0FFFFFF">
+   <Button.Template><ControlTemplate TargetType="Button">
+    <Border x:Name="face" CornerRadius="{StaticResource ControlCorners}" Background="#8F18191C" BorderBrush="#38FFFFFF" BorderThickness="1">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="Background" Value="#D118191C"/><Setter TargetName="face" Property="BorderBrush" Value="#75FFFFFF"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="face" Property="BorderBrush" Value="{DynamicResource link}"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Button.Template>
+  </Button>
+ </Popup>
  <Popup x:Name="VolumePopup" PlacementTarget="{Binding ElementName=Mute}" Placement="Top" AllowsTransparency="True" Focusable="False">
   <Grid x:Name="VolumePopupHost" Width="{Binding ActualWidth,ElementName=Mute}" ClipToBounds="True">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
